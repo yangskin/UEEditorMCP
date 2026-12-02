@@ -1,0 +1,30 @@
+"""Generic project identity and asset-visual action metadata."""
+from . import ActionDef
+
+ACTIONS = [
+    ActionDef(id='editor.get_project_identity', command='get_project_identity',
+              tags=('editor','project','identity','read'),
+              description='Return the active project descriptor path and engine version.',
+              input_schema={'type':'object','properties':{}}, capabilities=('read',)),
+    ActionDef(id='editor.import_static_mesh', command='import_static_mesh',
+              tags=('editor','asset','mesh','import'),
+              description='Schedule an FBX static mesh import; poll get_asset_import_status. Existing assets are refused unless replace is true.',
+              input_schema={'type':'object','properties':{'input_file':{'type':'string'},'destination':{'type':'string'},'name':{'type':'string'},'replace':{'type':'boolean','default':False},'operation_id':{'type':'string','pattern':'^[0-9a-fA-F]{32}$','description':'Optional caller-supplied idempotency key; reuse only with identical input and target in the same editor process.'}},'required':['input_file','destination','name']},
+              capabilities=('write',), risk='destructive'),
+    ActionDef(id='editor.get_asset_import_status', command='get_asset_import_status',
+              tags=('editor','asset','import','status','read'),
+              description='Poll an import operation started in this editor; completed results include asset and triangle count.',
+              input_schema={'type':'object','properties':{'operation_id':{'type':'string'}},'required':['operation_id']}, capabilities=('read',)),
+    ActionDef(id='editor.render_asset_preview', command='render_asset_preview',
+              tags=('editor','asset','thumbnail','render','read'),
+              description='Render an asset to a new PNG without saving the asset.',
+              input_schema={'type':'object','properties':{'asset_path':{'type':'string'},'output_file':{'type':'string'},'size':{'type':'integer','minimum':16,'maximum':2048,'default':256}},'required':['asset_path','output_file']}, capabilities=('read',)),
+    ActionDef(id='editor.set_asset_thumbnail', command='set_asset_thumbnail',
+              tags=('editor','asset','thumbnail','write'),
+              description='Set and save a custom PNG thumbnail; UE thumbnail compression may be lossy.',
+              input_schema={'type':'object','properties':{'asset_path':{'type':'string'},'input_file':{'type':'string'}},'required':['asset_path','input_file']}, capabilities=('write',), risk='moderate'),
+    ActionDef(id='editor.export_asset_thumbnail', command='export_asset_thumbnail',
+              tags=('editor','asset','thumbnail','read'),
+              description='Export the saved asset thumbnail to a new PNG without saving the asset.',
+              input_schema={'type':'object','properties':{'asset_path':{'type':'string'},'output_file':{'type':'string'}},'required':['asset_path','output_file']}, capabilities=('read',)),
+]

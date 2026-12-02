@@ -234,6 +234,7 @@ class PersistentUnrealConnection:
                         # can still access results/total/executed/failed fields.
                         data = {k: v for k, v in response.items()
                                 if k not in ("success", "error", "error_type")}
+                        data["error_type"] = error_type
                         return CommandResult(
                             success=False,
                             data=data,
@@ -265,6 +266,7 @@ class PersistentUnrealConnection:
                         logger.error(f"Command '{command_type}' failed: {full_error}")
                         data = {k: v for k, v in response.items()
                                 if k not in ("status", "error", "error_type")}
+                        data["error_type"] = error_type
                         return CommandResult(
                             success=False,
                             data=data,

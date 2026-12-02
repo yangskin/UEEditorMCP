@@ -43,6 +43,7 @@
 #include "Async/Async.h"
 #include "Containers/Ticker.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/PlatformProcess.h"
 #include "Misc/DateTime.h"
 #include "PlayInEditorDataTypes.h"
 #include "Settings/LevelEditorPlaySettings.h"
@@ -2393,6 +2394,23 @@ TSharedPtr<FJsonObject> FEditorIsReadyAction::ExecuteInternal(const TSharedPtr<F
 TSharedPtr<FJsonObject> FRequestEditorShutdownAction::ExecuteInternal(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context)
 {
 	bool bForce = GetOptionalBool(Params, TEXT("force"), false);
+    const uint32 CurrentPid = FPlatformProcess::GetCurrentProcessId();
+    if (Params->HasField(TEXT("expected_pid")))
+    {
+        double ExpectedPid = 0;
+        if (!Params->TryGetNumberField(TEXT("expected_pid"), ExpectedPid) || ExpectedPid != CurrentPid)
+            return CreateErrorResponse(TEXT("Expected PID does not match this editor"), TEXT("pid_mismatch"));
+    }
+    if (!bForce)
+    {
+        if (!GEditor) return CreateErrorResponse(TEXT("Editor is unavailable"), TEXT("editor_unavailable"));
+        if (GEditor->PlayWorld || GEditor->IsPlaySessionInProgress())
+            return CreateErrorResponse(TEXT("PIE is active; stop it before closing"), TEXT("pie_active"));
+        TArray<UPackage*> DirtyPackages;
+        FEditorFileUtils::GetDirtyPackages(DirtyPackages);
+        if (!DirtyPackages.IsEmpty())
+            return CreateErrorResponse(TEXT("Unsaved map or content packages exist"), TEXT("unsaved_packages"));
+    }
 
 	TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	Result->SetBoolField(TEXT("shutdown_requested"), true);
@@ -2412,7 +2430,15 @@ TSharedPtr<FJsonObject> FRequestEditorShutdownAction::ExecuteInternal(const TSha
 				}
 				else
 				{
-					// Graceful shutdown - may show save dialog if -unattended is not set
+                    // Recheck at the tick boundary; do not close if a session or edit
+                    // began after the request was accepted.
+                    TArray<UPackage*> DirtyPackages;
+                    FEditorFileUtils::GetDirtyPackages(DirtyPackages);
+                    if (!GEditor || GEditor->PlayWorld || GEditor->IsPlaySessionInProgress() || !DirtyPackages.IsEmpty())
+                    {
+                        UE_LOG(LogMCP, Warning, TEXT("Shutdown cancelled: editor became busy or dirty"));
+                        return false;
+                    }
 					FPlatformMisc::RequestExit(false);
 				}
 				return false; // Don't tick again

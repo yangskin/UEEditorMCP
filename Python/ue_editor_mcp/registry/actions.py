@@ -11,6 +11,8 @@ Organized by domain for readability.
 
 from __future__ import annotations
 from . import ActionDef, ActionRegistry
+from .visual_actions import ACTIONS as VISUAL_ACTIONS
+from .capture_actions import ACTIONS as CAPTURE_ACTIONS
 
 
 def register_all_actions(registry: ActionRegistry) -> None:
@@ -18,6 +20,8 @@ def register_all_actions(registry: ActionRegistry) -> None:
     registry.register_many(_BLUEPRINT_ACTIONS)
     registry.register_many(_COMPONENT_ACTIONS)
     registry.register_many(_EDITOR_ACTIONS)
+    registry.register_many(VISUAL_ACTIONS)
+    registry.register_many(CAPTURE_ACTIONS)
     registry.register_many(_LAYOUT_ACTIONS)
     registry.register_many(_NODE_EVENT_ACTIONS)
     registry.register_many(_NODE_DISPATCHER_ACTIONS)
@@ -310,6 +314,11 @@ _COMPONENT_ACTIONS = [
 # Editor / Level Actors / Viewport
 # =========================================================================
 _EDITOR_ACTIONS = [
+    ActionDef(id="editor.send_pie_key", command="send_pie_key", tags=("editor","pie","input","test"),
+              description="Deliver a named key press or release directly to the active PIE world's first local player.",
+              input_schema={"type":"object","properties":{"key":{"type":"string"},
+                            "event":{"type":"string","enum":["press","release"]}},"required":["key","event"]},
+              risk="moderate"),
     ActionDef(
         id="editor.get_actors",
         command="get_actors_in_level",
@@ -706,7 +715,8 @@ _EDITOR_ACTIONS = [
         input_schema={
             "type": "object",
             "properties": {
-                "force": {"type": "boolean", "description": "Force immediate exit without save prompts (default: false)"}
+                "force": {"type": "boolean", "description": "Force immediate exit without save prompts (default: false)"},
+                "expected_pid": {"type": "integer", "minimum": 1, "description": "Refuse shutdown unless this editor process has the expected PID"}
             }
         },
         risk="destructive",

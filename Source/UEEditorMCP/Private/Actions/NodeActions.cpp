@@ -1457,7 +1457,7 @@ TSharedPtr<FJsonObject> FAddBlueprintFunctionNodeAction::ExecuteInternal(const T
 	{
 		for (const auto& Pair : ExtraParams->Values)
 		{
-			const FString PinName = Pair.Key;
+			const FString PinName(*Pair.Key);
 			UEdGraphPin* Pin = FMCPCommonUtils::FindPin(FunctionNode, PinName, EGPD_Input);
 			if (!Pin) continue;
 
@@ -3016,7 +3016,7 @@ TSharedPtr<FJsonObject> FAddMakeStructNodeAction::ExecuteInternal(const TSharedP
 			FString Value;
 			if (Pair.Value->TryGetString(Value))
 			{
-				UEdGraphPin* Pin = FMCPCommonUtils::FindPin(MakeStructNode, Pair.Key, EGPD_Input);
+				UEdGraphPin* Pin = FMCPCommonUtils::FindPin(MakeStructNode, FString(*Pair.Key), EGPD_Input);
 				if (Pin)
 				{
 					Pin->DefaultValue = Value;
@@ -5408,7 +5408,7 @@ TSharedPtr<FJsonObject> FAddAsyncActionNodeAction::ExecuteInternal(const TShared
 	{
 		for (const auto& Pair : (*PinDefaults)->Values)
 		{
-			UEdGraphPin* Pin = FMCPCommonUtils::FindPin(AsyncNode, Pair.Key, EGPD_Input);
+			UEdGraphPin* Pin = FMCPCommonUtils::FindPin(AsyncNode, FString(*Pair.Key), EGPD_Input);
 			if (Pin)
 			{
 				FString Value = Pair.Value->AsString();
@@ -5634,7 +5634,7 @@ TSharedPtr<FJsonObject> FAddGenericNodeAction::ExecuteInternal(const TSharedPtr<
 		const UEdGraphSchema_K2* K2Schema = GetDefault<UEdGraphSchema_K2>();
 		for (const auto& PinPair : (*PinDefaults)->Values)
 		{
-			UEdGraphPin* Pin = FMCPCommonUtils::FindPin(NewNode, PinPair.Key, EGPD_Input);
+			UEdGraphPin* Pin = FMCPCommonUtils::FindPin(NewNode, FString(*PinPair.Key), EGPD_Input);
 			if (!Pin) continue;
 
 			FString Value = PinPair.Value->AsString();

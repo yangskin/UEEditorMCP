@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import time
 from collections import deque
 from pathlib import Path
@@ -31,6 +32,15 @@ from mcp.types import Tool, TextContent, ImageContent
 
 from .connection import get_connection, CommandResult
 from .registry import get_registry
+
+# A project installer can supply named local build/launch workflows at server
+# startup. Clients cannot register handlers or supply executable paths here.
+_host_handlers = {}
+
+
+def register_host_action(definition, handler):
+    get_registry().register(definition)
+    _host_handlers[definition.id] = handler
 
 
 def _to_serializable(obj: Any) -> Any:
@@ -115,8 +125,22 @@ def _read_resource(name: str) -> str:
 def _send_command(command_type: str, params: dict | None = None) -> dict:
     """Send command to Unreal, return result dict."""
     conn = get_connection()
-    if not conn.is_connected:
-        conn.connect()
+    if not conn.is_connected and not conn.connect():
+        return {"success": False, "error": "editor_unavailable",
+                "recovery": "Start the project's editor with the UEEditorMCP plugin enabled."}
+    expected = os.environ.get("UE_MCP_PROJECT")
+    if expected:
+        identity = conn.send_command("get_project_identity").to_dict()
+        actual = identity.get("project_file")
+        if not identity.get("success") or not actual:
+            return {"success": False, "error": "editor_identity_unavailable",
+                    "recovery": "Enable the matching UE 5.9 plugin in the requested project."}
+        if Path(actual).resolve() != Path(expected).resolve():
+            return {"success": False, "error": "project_mismatch",
+                    "recovery": "Connect to the editor instance for the configured project."}
+        if command_type == "get_project_identity":
+            return identity
+        params = {**(params or {}), "_expected_project": str(Path(expected).resolve())}
     result = conn.send_command(command_type, params)
     return result.to_dict()
 
@@ -154,6 +178,8 @@ def _resolve_action_to_cpp_command(action_id: str, params: dict | None = None) -
 
 def _execute_action(action_id: str, params: dict | None = None) -> dict:
     """Execute a registered action by its ID, with special dispatch for UMG widgets."""
+    if action_id in _host_handlers:
+        return _host_handlers[action_id](params or {})
     command, final_params, error = _resolve_action_to_cpp_command(action_id, params)
     if error:
         return {"success": False, "error": error}
@@ -341,7 +367,10 @@ async def list_tools() -> list[Tool]:
 async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent | ImageContent]:
     """Route tool calls to the appropriate handler."""
     try:
-        result = _handle_tool(name, arguments or {})
+        if name == "ue_actions_run" and arguments.get("action_id") in _host_handlers:
+            result = await asyncio.to_thread(_handle_tool, name, arguments)
+        else:
+            result = _handle_tool(name, arguments or {})
     except Exception as e:
         logger.exception("Tool %s failed", name)
         result = {"success": False, "error": str(e)}
@@ -382,6 +411,18 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent | 
         # Always redact top-level singleton payload too, even when list-form thumbnails are used.
         if "image_base64" in result:
             result["image_base64"] = "<base64_data_extracted_to_image_content>"
+
+        # Native UE 5.9 capture returns FToolsetImage inside its returnValue.
+        # Expose PNGs as MCP image blocks so an agent sees pixels without a base64 text response.
+        native = result.get("nativeResult")
+        if isinstance(native, dict):
+            returned = native.get("returnValue", native)
+            image = returned.get("image") if isinstance(returned, dict) else None
+            if isinstance(image, dict) and image.get("mimeType") == "image/png" and image.get("data"):
+                contents.append(ImageContent(type="image", mimeType="image/png", data=image.pop("data")))
+                image["contentIndex"] = len(contents) - 1
+                image_blocks_count += 1
+                result["image_blocks_count"] = image_blocks_count
 
         # Handle batch results
         for batch_res in result.get("results", []):
@@ -457,7 +498,7 @@ def _handle_tool(name: str, args: dict) -> Any:
         # Also catches empty dict {} that some MCP clients send for
         # schema-less "type": "object" parameters.
         if not params:
-            extra = {k: v for k, v in args.items() if k != "action_id"}
+            extra = {k: v for k, v in args.items() if k not in ("action_id", "params")}
             if extra:
                 params = extra
                 logger.info("ue_actions_run: auto-collected %d top-level keys as params", len(extra))
@@ -480,6 +521,8 @@ def _handle_tool(name: str, args: dict) -> Any:
         cpp_commands = []
         for i, item in enumerate(actions):
             aid = item.get("action_id", "")
+            if aid in _host_handlers:
+                return {"success": False, "error": "host_action_requires_single_call", "action": aid}
             params = item.get("params")
             command, final_params, error = _resolve_action_to_cpp_command(aid, params)
             if error:
@@ -545,9 +588,7 @@ def _handle_tool(name: str, args: dict) -> Any:
             if mv:
                 editor_params["min_verbosity"] = mv
             try:
-                conn = get_connection()
-                editor_result = conn.send_command("get_editor_logs", editor_params)
-                editor_dict = editor_result.to_dict() if isinstance(editor_result, CommandResult) else editor_result
+                editor_dict = _send_command("get_editor_logs", editor_params)
                 result["editor_log"] = _to_serializable(editor_dict)
             except Exception as exc:
                 result["editor_log"] = {"error": str(exc)}
@@ -567,8 +608,6 @@ def _handle_tool(name: str, args: dict) -> Any:
 
 async def _run():
     logger.info("Starting ue-editor-mcp unified server (%d actions registered)", get_registry().count)
-    conn = get_connection()
-    conn.connect()
     async with stdio_server() as (read_stream, write_stream):
         await server.run(
             read_stream,

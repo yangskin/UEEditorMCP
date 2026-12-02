@@ -2,9 +2,15 @@
 
 #include "MCPBridge.h"
 #include "MCPServer.h"
+#include "Misc/Paths.h"
+#include "Misc/Guid.h"
 #include "Actions/EditorAction.h"
 #include "Actions/BlueprintActions.h"
 #include "Actions/EditorActions.h"
+#include "Actions/ProjectIdentityAction.h"
+#include "Actions/PIEInputAction.h"
+#include "Actions/VisualAssetActions.h"
+#include "Actions/NativeSceneCaptureActions.h"
 #include "Actions/NodeActions.h"
 #include "Actions/GraphActions.h"
 #include "Actions/ProjectActions.h"
@@ -84,6 +90,23 @@ void UMCPBridge::RegisterActions()
 	// =========================================================================
 	// Editor Actions (actors, viewport, save)
 	// =========================================================================
+	ActionHandlers.Add(TEXT("get_project_identity"), MakeShared<FGetProjectIdentityAction>());
+	ActionHandlers.Add(TEXT("send_pie_key"), MakeShared<FSendPIEKeyAction>());
+	ActionHandlers.Add(TEXT("native_capture_schema"), MakeShared<FNativeCaptureSchemaAction>());
+	ActionHandlers.Add(TEXT("native_capture_worlds"), MakeShared<FNativeCaptureSubmitAction>(TEXT("ListWorlds")));
+	ActionHandlers.Add(TEXT("native_capture_frame"), MakeShared<FNativeCaptureSubmitAction>(TEXT("CaptureGameViewport")));
+	ActionHandlers.Add(TEXT("native_capture_start"), MakeShared<FNativeCaptureSubmitAction>(TEXT("StartViewportRecording")));
+	ActionHandlers.Add(TEXT("native_capture_stop"), MakeShared<FNativeCaptureSubmitAction>(TEXT("StopViewportRecording")));
+	ActionHandlers.Add(TEXT("native_capture_list"), MakeShared<FNativeCaptureSubmitAction>(TEXT("ListViewportRecordings")));
+	ActionHandlers.Add(TEXT("native_capture_editor_viewports"), MakeShared<FNativeCaptureSubmitAction>(TEXT("ListEditorViewports")));
+	ActionHandlers.Add(TEXT("native_capture_editor_frame"), MakeShared<FNativeCaptureSubmitAction>(TEXT("CaptureEditorViewport")));
+	ActionHandlers.Add(TEXT("native_capture_poll"), MakeShared<FNativeCapturePollAction>());
+	ActionHandlers.Add(TEXT("native_capture_release"), MakeShared<FNativeCaptureReleaseAction>());
+	ActionHandlers.Add(TEXT("import_static_mesh"), MakeShared<FImportStaticMeshAction>());
+	ActionHandlers.Add(TEXT("get_asset_import_status"), MakeShared<FGetAssetImportStatusAction>());
+	ActionHandlers.Add(TEXT("render_asset_preview"), MakeShared<FRenderAssetPreviewAction>());
+	ActionHandlers.Add(TEXT("set_asset_thumbnail"), MakeShared<FSetAssetThumbnailAction>());
+	ActionHandlers.Add(TEXT("export_asset_thumbnail"), MakeShared<FExportAssetThumbnailAction>());
 	ActionHandlers.Add(TEXT("get_actors_in_level"), MakeShared<FGetActorsInLevelAction>());
 	ActionHandlers.Add(TEXT("find_actors_by_name"), MakeShared<FFindActorsByNameAction>());
 	ActionHandlers.Add(TEXT("spawn_actor"), MakeShared<FSpawnActorAction>());
@@ -368,13 +391,32 @@ TSharedRef<FEditorAction>* UMCPBridge::FindAction(const FString& CommandType)
 
 TSharedPtr<FJsonObject> UMCPBridge::ExecuteCommand(const FString& CommandType, const TSharedPtr<FJsonObject>& Params)
 {
+	FString ExpectedProject;
+	if (Params.IsValid() && Params->TryGetStringField(TEXT("_expected_project"), ExpectedProject) &&
+		!FPaths::IsSamePath(FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath()), ExpectedProject))
+	{
+		return CreateErrorResponse(TEXT("The connected editor belongs to another project."), TEXT("project_mismatch"));
+	}
 	// =========================================================================
 	// Action Handlers (modular actions - check these first)
 	// =========================================================================
 	TSharedRef<FEditorAction>* ActionPtr = FindAction(CommandType);
 	if (ActionPtr)
 	{
-		return (*ActionPtr)->Execute(Params, Context);
+		FString EvidenceId;
+		FGuid EvidenceGuid;
+		const bool bWriteEvidence = Params.IsValid() && Params->TryGetStringField(TEXT("_evidence_id"), EvidenceId) &&
+			FGuid::ParseExact(EvidenceId, EGuidFormats::Digits, EvidenceGuid);
+		if (bWriteEvidence)
+		{
+			UE_LOG(LogMCP, Display, TEXT("UE_EVIDENCE %s begin %s"), *EvidenceId, *CommandType);
+		}
+		TSharedPtr<FJsonObject> Result = (*ActionPtr)->Execute(Params, Context);
+		if (bWriteEvidence)
+		{
+			UE_LOG(LogMCP, Display, TEXT("UE_EVIDENCE %s end %s"), *EvidenceId, *CommandType);
+		}
+		return Result;
 	}
 
 	// =========================================================================

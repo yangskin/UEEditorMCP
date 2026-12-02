@@ -6,8 +6,14 @@
 
 ---
 
-一个面向 AI 辅助开发的 MCP 插件，用于 Unreal Engine 5.7+ 蓝图操作。  
-对外暴露 **7 个固定 MCP 工具**，由后端 **动作注册表（Action Registry）** 驱动，支持 141 个动作，提供持久 TCP 连接、多客户端支持与自动保存。
+一个面向 AI 辅助开发的 MCP 编辑器插件。此分支适配 Unreal Engine 5.9；其他引擎版本未在此分支验证。
+对外暴露 **7 个固定 MCP 工具**，动作通过注册表动态发现，提供持久 TCP 连接、多客户端支持与自动保存。
+
+### UE 5.9 采集与资产动作
+
+可选 Epic `SceneCaptureToolset` 提供 `capture.schema`、`capture.worlds`、`capture.frame`、`capture.start`、`capture.stop`、`capture.list`、`capture.editor_viewports`、`capture.editor_frame`、`capture.poll` 和 `capture.release`。使用 `capture.schema` 查询当前引擎的原生参数；采集动作先返回 jobId，再通过 `capture.poll` 查询，完成后调用 `capture.release`。任务只属于当前编辑器会话，最多保留 64 项；进行中的任务不会被释放。录像需选择 GameViewport 和 `capture.worlds` 返回的 PIE/Game 世界。工具集不可用时返回 `capture_source_unavailable`。原生 schema 中列出的其他工具仅供发现，并不都映射为本插件动作。
+
+视觉资产操作和项目身份可用 `ue_actions_search`、`ue_actions_schema` 发现。集成测试 `tests/test_asset_visual_mcp.py` 需要隔离工程、FBX、PNG 和 MCP Python 依赖；默认用当前 Python 启动 `ue_editor_mcp.server_unified`，也可通过 `--server-command` 和重复的 `--server-arg` 指定服务端启动命令。测试会导入并保存资产，请勿指向用户正在使用的工程。
 
 同时包含一个可选的**独立日志 MCP 服务器**（`ue-editor-mcp-logs`），暴露 `unreal.logs.get`、`unreal.asset_thumbnail.get` 和 `unreal.asset_diff.get` 三个工具。
 
@@ -16,7 +22,7 @@
 ## 功能特性
 
 - **7 个固定 MCP 工具** — 单一 `ue-editor-mcp` 服务器，工具接口永远不变
-- **141 个动作** — 蓝图、图节点、材质、UMG 控件、MVVM、增强输入、组件事件绑定、PIE 启停/状态查询、日志断言、Outliner 管理、资产缩略图提取、批量资产重命名及重定向修复、与版本控制仓库的差异对比 — 均可通过动作注册表动态发现
+- **动作注册表** — 蓝图、图节点、材质、UMG、PIE、资产、原生视口采集等动作均可动态发现
 - **搜索 → 模式 → 执行** — AI 动态发现动作，无需记忆命令名
 - **批量执行** — `ue_batch` 通过 C++ `batch_execute` 在**单次 TCP 往返**中执行最多 50 个动作
 - **多客户端 TCP** — 端口 55558，最多支持 8 路并发连接（每连接独立线程）
