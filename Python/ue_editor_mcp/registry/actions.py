@@ -14,6 +14,20 @@ from . import ActionDef, ActionRegistry
 from .visual_actions import ACTIONS as VISUAL_ACTIONS
 from .capture_actions import ACTIONS as CAPTURE_ACTIONS
 
+ACTOR_PROPERTIES_INPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "name": {"type": "string", "description": "Actor instance name in the current editor world."},
+        "detailed": {"type": "boolean", "default": False,
+                     "description": "Include reflected property values, types, categories and editability."},
+        "editable_only": {"type": "boolean", "default": False,
+                          "description": "With detailed=true, return only properties marked editable."},
+        "category": {"type": "string",
+                     "description": "With detailed=true, keep properties whose category contains this text."},
+    },
+    "required": ["name"],
+}
+
 
 def register_all_actions(registry: ActionRegistry) -> None:
     """Register every action in the registry."""
@@ -395,14 +409,8 @@ _EDITOR_ACTIONS = [
         id="editor.get_actor_properties",
         command="get_actor_properties",
         tags=("editor", "actor", "properties", "read"),
-        description="Get all properties of an actor",
-        input_schema={
-            "type": "object",
-            "properties": {
-                "name": {"type": "string", "description": "Name of the actor"}
-            },
-            "required": ["name"]
-        },
+        description="Read an actor's transform or request detailed reflected instance properties.",
+        input_schema=ACTOR_PROPERTIES_INPUT_SCHEMA,
         capabilities=("read",),
     ),
     ActionDef(

@@ -7,6 +7,7 @@ from typing import Any
 from mcp.types import Tool, TextContent
 
 from ..connection import get_connection, CommandResult
+from ..registry.actions import ACTOR_PROPERTIES_INPUT_SCHEMA
 
 
 def _send_command(command_type: str, params: dict | None = None) -> list[TextContent]:
@@ -109,14 +110,8 @@ def get_tools() -> list[Tool]:
         ),
         Tool(
             name="get_actor_properties",
-            description="Get all properties of an actor.",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string", "description": "Name of the actor"}
-                },
-                "required": ["name"]
-            }
+            description="Read an actor's transform or request detailed reflected instance properties.",
+            inputSchema=ACTOR_PROPERTIES_INPUT_SCHEMA
         ),
         Tool(
             name="set_actor_property",

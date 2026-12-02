@@ -12,6 +12,15 @@ from ue_editor_mcp.registry import ActionDef, ActionRegistry
 
 
 class BoundServerTests(TestCase):
+    def test_actor_reflection_is_discoverable_from_both_interfaces(self):
+        from ue_editor_mcp.tools.editor import get_tools
+        unified = server._handle_tool('ue_actions_schema', {'action_id':'editor.get_actor_properties'})['input_schema']
+        legacy = next(tool.inputSchema for tool in get_tools() if tool.name == 'get_actor_properties')
+        self.assertEqual(unified, legacy)
+        self.assertEqual(unified['required'], ['name'])
+        self.assertEqual({k:v['type'] for k,v in unified['properties'].items()},
+                         {'name':'string', 'detailed':'boolean', 'editable_only':'boolean', 'category':'string'})
+
     def test_host_workflow_is_discoverable_without_a_running_editor(self):
         registry = ActionRegistry()
         definition = ActionDef('project.verify','project_verify',('project',),'Verify the project.',{'type':'object'})
