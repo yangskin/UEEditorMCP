@@ -9,6 +9,22 @@
 一个面向 AI 辅助开发的 MCP 编辑器插件。此分支适配 Unreal Engine 5.9；其他引擎版本未在此分支验证。
 对外暴露 **7 个固定 MCP 工具**，动作通过注册表动态发现，提供持久 TCP 连接、多客户端支持与自动保存。
 
+### 绑定任意 MCP 客户端
+
+把统一服务注册为 stdio server，并在该服务环境中设置 `UE_MCP_PROJECT` 为目标 `.uproject` 的绝对路径。下面的两个占位符由安装工具替换为本机值。配置后的客户端先用 `ue_actions_run` 调用 `editor.get_project_identity`，核对工程、引擎版本和 PID，再通过 `ue_actions_search`、`ue_actions_schema` 发现需要的动作。编辑器不可达会返回 `editor_unavailable`，绑定工程不符会返回 `project_mismatch`。
+
+```json
+{
+  "mcpServers": {
+    "ue-editor-mcp": {
+      "command": "<已安装的 ue-editor-mcp 可执行文件>",
+      "args": [],
+      "env": { "UE_MCP_PROJECT": "<目标 .uproject 的绝对路径>" }
+    }
+  }
+}
+```
+
 ### UE 5.9 采集与资产动作
 
 可选 Epic `SceneCaptureToolset` 提供 `capture.schema`、`capture.worlds`、`capture.frame`、`capture.start`、`capture.stop`、`capture.list`、`capture.editor_viewports`、`capture.editor_frame`、`capture.poll` 和 `capture.release`。使用 `capture.schema` 查询当前引擎的原生参数；采集动作先返回 jobId，再通过 `capture.poll` 查询，完成后调用 `capture.release`。任务只属于当前编辑器会话，最多保留 64 项；进行中的任务不会被释放。录像需选择 GameViewport 和 `capture.worlds` 返回的 PIE/Game 世界。工具集不可用时返回 `capture_source_unavailable`。原生 schema 中列出的其他工具仅供发现，并不都映射为本插件动作。
@@ -348,7 +364,7 @@ TCP 服务器、所有 MCP 工具以及所有蓝图操作代码**仅存在于编
 ### Python 服务器（`server_unified.py`）
 
 - 对外暴露 7 个固定工具的单一 MCP 服务器
-- 动作注册表含 141 个 ActionDef 条目，支持关键字搜索和模式自省
+- 动作注册表由 ActionDef 条目组成，支持关键字搜索和模式自省
 - UMG 控件类型通过内部组件类型映射分发（支持 24 种控件类型）
 - `ue_batch` 批量执行（每次最多 50 个动作）
 - 命令日志环形缓冲区，供 `ue_logs_tail` 使用
@@ -376,7 +392,7 @@ TCP 服务器、所有 MCP 工具以及所有蓝图操作代码**仅存在于编
 |------|------|
 | `Python/ue_editor_mcp/server_unified.py` | 单一 MCP 服务器，7 个工具，动作分发 |
 | `Python/ue_editor_mcp/registry/__init__.py` | ActionRegistry 类，关键字搜索引擎 |
-| `Python/ue_editor_mcp/registry/actions.py` | 141 个带模式/标签/示例的 ActionDef 条目 |
+| `Python/ue_editor_mcp/registry/actions.py` | 带模式、标签和示例的 ActionDef 条目 |
 | `Python/ue_editor_mcp/resources/*.md` | 供 `ue_resources_read` 使用的嵌入式文档 |
 | `Python/ue_editor_mcp/connection.py` | `PersistentUnrealConnection`（TCP、心跳、自动重连） |
 | `Source/Private/MCPServer.cpp` | TCP Accept 循环 + 每客户端处理线程 |
@@ -385,7 +401,7 @@ TCP 服务器、所有 MCP 工具以及所有蓝图操作代码**仅存在于编
 
 ## 环境要求
 
-- Unreal Engine 5.7+（内置 Python 3.11，无需另行安装）
+- Unreal Engine 5.9（本分支已验证 Windows UE 5.9.0）
 - Visual Studio 2022（插件编译所需）
 - VS Code + GitHub Copilot（或任意兼容 MCP 的客户端）
 
@@ -395,7 +411,7 @@ TCP 服务器、所有 MCP 工具以及所有蓝图操作代码**仅存在于编
 
 ### 阶段一：统一服务器 + 动作注册表 ✅
 
-7 工具统一 MCP 服务器，动作注册表（141 个动作）、关键字搜索、批量执行、嵌入式文档和结构化日志——**全部完成**。
+7 工具统一 MCP 服务器，动作注册表、关键字搜索、批量执行、嵌入式文档和结构化日志——**全部完成**。
 
 ### Phase 6: PIE / 日志断言 / Outliner ✅
 
