@@ -17,8 +17,8 @@
 {
   "mcpServers": {
     "ue-editor-mcp": {
-      "command": "<已安装的 ue-editor-mcp 可执行文件>",
-      "args": [],
+      "command": "<已安装本插件 Python 包及 MCP 依赖的 Python 解释器>",
+      "args": ["-m", "ue_editor_mcp.server_unified"],
       "env": { "UE_MCP_PROJECT": "<目标 .uproject 的绝对路径>" }
     }
   }
